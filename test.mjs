@@ -30,7 +30,9 @@ assert.ok(!delivery('2026-12',true,'2026-12'))
 assert.ok(delivery('2027-01',true,'2026-12'))
 console.log('OK: authorization, maintenance, leap year, odometer, pricing, consent and frequency')
 
-import {draw} from './twin.mjs'
+import {draw,floorPoints} from './twin.mjs?v=10'
+import {nextView} from './studio.js'
+import {vehiclePoint,pivot,roofPoint} from './coach.mjs?v=10'
 const atlas=new Uint8ClampedArray(1536*3584*4),W=436,H=220
 function sample(angle,zoom=1,x=0,y=0){
  const {parts,pin}=draw(atlas,W,H,angle,zoom,x,y);
@@ -57,14 +59,14 @@ const small=sample(.72),q=sample(.721),round=sample(.72+Math.PI*2);
 assert.notDeepEqual(small.parts,q.parts);
 assert.deepEqual(small.parts,round.parts);
 for(const a of [0,.001,.72,.9,Math.PI/2,3,4,5.1,6]){
- const [u,v]=sample(a).pin(388,145,0);
- assert.equal(u,W*.5);assert.equal(v,H*.5)
+ const [u,v]=sample(a).pin(...pivot);
+ assert.ok(Math.abs(u-W*.5)<1e-6&&Math.abs(v-H*.5)<1e-6)
 }
 console.log('OK: fixed rotation axis, subdegree input, wraparound, wheel zoom, doors, headlight, trunk, hood')
 
 
 // The six joints are independent. All lengths and the hinge pin are invariant.
-import {joints,closed,mesh,picks} from './coach.mjs?v=9'
+import {joints,closed,mesh,picks} from './coach.mjs?v=10'
 const point=(m,[x,y,z])=>[0,1,2].map(i=>x*m[i]+y*m[i+4]+z*m[i+8]+m[12+i])
 const length=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]))
 const hinges=[[251,104,0],[278,112,120],[439,113,121],[278,112,-120],[439,113,-121],[632,96,0]]
@@ -77,7 +79,7 @@ for(let i=0;i<6;i++){
   const state=closed.slice();state[i]=amount
   const transforms=joints(state)
   for(let j=0;j<7;j++)if(j!==i+1)assert.deepEqual(transforms[j],initial[j])
-  const [x,y,z]=hinges[i],pin=[x-388,145-y,z]
+  const pin=vehiclePoint(...hinges[i])
   const m=transforms[i+1]
   assert.ok(length(point(m,pin),pin)<.00005)
   const a=[-158,46,-2],b=[321,57,110]
@@ -108,6 +110,75 @@ for(const [a,s,front,back] of [[0,1,'leftFront','leftRear'],[Math.PI,-1,'rightFr
 assert.ok(draw(atlas,W,H,Math.PI/2,1,0,0,all).parts.includes(10))
 assert.ok(draw(atlas,W,H,-Math.PI/2,1,0,0,all).parts.includes(12))
 console.log('OK: 6 independent rigid hinges, 24 views, fixed chassis projection at two zoom levels, picking and exact return')
+
+// Regressions for the narrow iPhone silhouette, angle wrap and floating tyres.
+for(const sign of [-1,1]){
+ let a=.72
+ const angles=new Set()
+ for(let n=0;n<8;n++){
+  const b=nextView(a,sign)
+  assert.ok((b-a)*sign>.70&&(b-a)*sign<.86)
+  assert.ok(Math.abs(nextView(b,-sign)-a)<1e-6)
+  angles.add(b.toFixed(6));a=b
+ }
+ assert.equal(angles.size,8)
+ assert.ok(Math.abs(a-.72-sign*2*Math.PI)<1e-6)
+}
+const mm=417/2975
+for(const [dim,expected] of [[0,4936],[1,1466],[2,2126]]){
+ let low=Infinity,high=-Infinity
+ for(const {verts,inner} of mesh)if(!inner)for(let i=dim;i<verts.length;i+=6){
+  low=Math.min(low,verts[i]);high=Math.max(high,verts[i])
+ }
+ assert.ok(Math.abs((high-low)/mm-expected)<1)
+}
+for(const w of [296,365,374,780]){
+ const h=Math.round(w/1.78)
+ for(const [a,ratio] of [[0,3.29],[Math.PI/2,1.37],[-Math.PI/2,1.33]]){
+  const {pixels,pin,parts}=draw(atlas,w,h,a)
+  let left=w,right=0,top=h,bottom=0
+  for(let k=0;k<w*h;k++)if(pixels[k*4+3]){
+   left=Math.min(left,k%w);right=Math.max(right,k%w)
+   top=Math.min(top,k/w|0);bottom=Math.max(bottom,k/w|0)
+  }
+  assert.ok(Math.abs((right-left)/(bottom-top)-ratio)<.065)
+  const id=parts.slice()
+  const floor=floorPoints(w,h,a)
+  assert.deepEqual(floor,[174,591].flatMap(x=>[-110,110].map(z=>pin(x,255,z))))
+  const scene=draw(atlas,w,h,a,1,0,0,closed,true)
+  assert.deepEqual(scene.parts,id)
+  assert.ok(scene.pixels.some((v,i)=>i%4===3&&v>0&&v<255))
+ }
+}
+for(let i=0;i<24;i++){
+ draw(atlas,365,205,i*Math.PI/12,1,0,0,all)
+ for(const {projected:v} of mesh)for(let k=0;k<v.length;k+=6)
+  assert.ok(v[k]>0&&v[k]<365&&v[k+1]>0&&v[k+1]<205,'Clipped panel at '+i*15+'°')
+}
+console.log('OK: 8 views in both directions, G30 extents, 4 viewport widths, tyre contacts, reflection picking and panel clearance')
+
+// The roof outline and the upper edge of the glass are separate curves.
+// Check that the panes meet the roof exactly and that the screen projection
+// arches above the chord between the pillars, including oblique angles.
+for(const rear of [false,true]){
+ const edge=rear?1:0
+ for(let n=-20;n<=20;n++){
+  const t=n/20,r=roofPoint(1,edge,t)
+  assert.ok(length(r,roofPoint(rear?2:0,1-edge,t))<1e-6)
+  assert.ok(Math.abs(r[1]-roofPoint(1,edge,-t)[1])<1e-6)
+  if(n>0)assert.ok(r[1]>roofPoint(1,edge,t-.05)[1])
+ }
+ for(let d=20;d<=160;d+=10){
+  const {pin}=draw(atlas,W,H,(rear?-1:1)*d*Math.PI/180)
+  const glass=t=>pin(...roofPoint(1,edge,t))
+  const [x0,y0]=glass(-.87),[x1,y1]=glass(.87)
+  for(const s of [-.6,-.3,0,.3,.6]){
+   const [x,y]=glass(s)
+   assert.ok(y<y0+(y1-y0)*(x-x0)/(x1-x0)-.25,'Glass line sag at '+d+'°')
+  }
+ }
+}
+console.log('OK: continuous crowned roof, both window edges checked in 30 projections')
 
 // Launch URLs must stay inside the project even when hosted in a subdirectory.
 import {readFileSync as readFile} from 'node:fs'

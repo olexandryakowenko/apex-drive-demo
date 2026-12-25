@@ -12,7 +12,7 @@ const uri=file=>{
 let code='(()=>{"use strict";\n';
 for(const name of ['model','icons','examples','coach','twin','studio','drive']){
  const file=name+(['icons','drive','studio'].includes(name)?'.js':'.mjs');
- const keys={icons:'icon',examples:'examples,current',coach:'mesh,build,soften,joints,groups,picks,closed,Wtex,Htex',twin:'draw,hardware',studio:'mount',model:'shift,plusMonths,dateKey,schedule,advance,canRead,total,validateReading,delivery',drive:''};
+ const keys={icons:'icon',examples:'examples,current',coach:'mesh,build,soften,joints,groups,picks,closed,Wtex,Htex,vehiclePoint,halfHeight,pivot',twin:'draw,hardware,floorPoints',studio:'mount',model:'shift,plusMonths,dateKey,schedule,advance,canRead,total,validateReading,delivery',drive:''};
  const src=read(file).replace(/^import \{([^}]+)\} from '\.\/(\w+)\.[^']+';/gm,(_,spec,dep)=>'const {'+spec.replace(/ as /g,':')+'}=mod_'+dep+';')
  .replace(/^export /gm,'').replace(/import\('\.\/(\w+)\.[^']+'\)/g,'Promise.resolve(mod_$1)')
  .replace("'images/'+src+'.webp'",'('+JSON.stringify(Object.fromEntries(['studio','panels','trim'].map(k=>[k,uri('images/'+k+'.webp')])))+')[src]');

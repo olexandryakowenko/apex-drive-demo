@@ -1,4 +1,4 @@
-import {icon as i} from './icons.js';
+import {icon as i} from './icons.js?v=2';
 import {dateKey,shift,schedule,advance,canRead,total,validateReading,delivery} from './model.mjs';
 const $=s=>document.querySelector(s),app=$('#app'),sheet=$('#sheet');
 // A separate, pre-approved fictional car for the public walkthrough.
@@ -108,7 +108,7 @@ const heading=(name,action='')=>`<div class="between"><h2>${name}</h2>${action}<
 const booking=`<a class="primary book" href="https://apexauto.roapp.page/booking/" target="_blank" rel="noopener noreferrer">${i('cal')}Запис у RO App · сайт сервісу</a>`;
 function garage(){
  return `${live()}<div class="grid">
- <section class="panel vehicle"><div class="car-top"><div><h1>${title}</h1><p>${spec}</p></div>${btn('vehicle',i('list',18)+'Дані авто','chips')}</div>
+ <section class="panel vehicle"><div class="car-top"><div><h1>${title}</h1><p>${spec}</p></div>${btn('node/parts',i('tune',18)+'Меню авто','chips','aria-haspopup="dialog"')}</div>
  ${showroom()}
  <div class="odometer"><div><small>${i('gauge',17)} Поточний пробіг</small><strong>${number(reading())} <em>км</em></strong></div>${btn('mileage',i('edit',18)+'Внести пробіг','primary')}</div></section>
  <section class="panel block next">${heading('Найближче ТО',btn('go/service','Весь план','link'))}<div>${plan().slice(0,3).map(t=>task(t)).join('')}</div>${booking}</section>
@@ -211,7 +211,7 @@ function render(){
  document.title='APEX Drive · '+(access?pages[page][1]:role==='staff'?'Приймальник':'Вхід');
  app.innerHTML=header()+(access?`<main class="wrap dashboard">${data.offset?btn('shift/0',i('clock')+'Демо на '+date(day(),true)+' · Повернути сьогодні','sim'):''}${({garage,history,service,profile})[page]()}</main>`:login())+`<footer class="wrap"><img src="images/mark.webp" alt="APEX Autolab · Engineering at the Limit"><span>${access?'Демонстраційні дані':'APEX Drive · Демоверсія'}</span></footer>`;
  const room=$('.showroom');
- if(room)import('./studio.js?v=11').then(m=>{if(room.isConnected)viewer=m.mount(room,nodeInfo)});
+ if(room)import('./studio.js?v=12').then(m=>{if(room.isConnected)viewer=m.mount(room,nodeInfo)});
 }
 function go(p){page=p;render();window.scrollTo(0,0)}
 function move(event){
@@ -244,6 +244,9 @@ function click(act){
  switch(k){
  case 'disc':{const b=sheet.querySelector('.brake-view');if(b){let bare=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(bare));b.querySelector('span').textContent=bare?'Повернути колесо':'Зняти колесо'}break}
  case 'node':nodeInfo(arg);break;
+ case 'view':
+  if(viewer?.ready){sheet.close();viewer.control(arg)}
+  break;
  case 'door':
   if(viewer?.ready){sheet.close();viewer.toggle(arg)}
   break;
@@ -340,22 +343,35 @@ sheet.addEventListener('close',()=>{if(!sheet.open)sheet.innerHTML=''});
 render();
 function showroom(){
  return `<div class="showroom"><div class="stage" tabindex="0" role="group" aria-label="Огляд автомобіля">
- <div class="horizon"></div><div class="shadow"></div><canvas hidden></canvas><div class="photoframe hero-frame"></div></div>
- <div class="lens"><button data-mode="minus" disabled aria-label="Зменшити">−</button><button data-mode="reset" class="zoom-value" aria-label="Початковий вигляд">1×</button><button data-mode="plus" aria-label="Збільшити">+</button></div>
- <div class="model-hint">Поверніть авто або торкніться деталі</div>
- <div class="controls"><button data-mode="spin" title="Повний оберт">360°</button><button data-mode="hood">Капот</button><button data-mode="doors">Двері</button><button data-mode="trunk">Багажник</button><button data-node="parts" disabled>Вузли</button></div>
- <div class="under" hidden></div></div>`
+ <div class="shadow"></div>${'<i aria-hidden="true" class="contact"></i>'.repeat(4)}<canvas hidden></canvas><div class="photoframe hero-frame"></div></div>
+ <div class="views" role="group" aria-label="Ракурси автомобіля">
+  <button data-mode="prev" title="Назад" aria-label="Назад" disabled>${i('prev',22)}</button>
+  <div class="dial" aria-hidden="true"><i></i></div>
+  <button data-mode="next" title="Вперед" aria-label="Вперед" disabled>${i('next',22)}</button>
+ </div>
+ <div class="model-hint" role="status">Завантажуємо модель…</div></div>`
 }
 
 function nodeInfo(id){
  if(!allowed())return;
  if(id==='parts'){
   const doors=[['leftFront','Передні ліві'],['rightFront','Передні праві'],['leftRear','Задні ліві'],['rightRear','Задні праві']];
-  const controls=viewer?.ready?`<div class="eyebrow">Двері</div><div class="door-grid">${doors.map(([key,name])=>{
+  const info=btn('vehicle',i('list',18)+'Дані авто','secondary full');
+  const controls=viewer?.ready?`<div class="view-zoom">
+   ${btn('view/minus','−','round','aria-label="Зменшити"'+(viewer.zoom<=1?' disabled':''))}
+   ${btn('view/reset',Number(viewer.zoom.toFixed(1)).toLocaleString('uk-UA')+'× · Скинути вигляд','quiet')}
+   ${btn('view/plus','+','round','aria-label="Збільшити"'+(viewer.zoom>=4?' disabled':''))}
+  </div>
+  <div class="view-grid">
+   ${[['hood','Капот','hood'],['doors','Двері','door'],['trunk','Багажник','boot'],['spin','360°','orbit']].map(([key,name,icon])=>btn('view/'+key,i(icon,22)+name,'view-toggle','aria-pressed="'+viewer.isOpen(key)+'"')).join('')}
+  </div>
+  ${viewer.hasOpen?btn('view/close','Закрити все','secondary full'):''}
+  ${info}
+  <div class="eyebrow">Двері</div><div class="door-grid">${doors.map(([key,name])=>{
    const open=viewer.isOpen(key);
    return btn('door/'+key,name+'<small>'+(open?'Зачинити':'Відчинити')+'</small>','door-toggle',`aria-pressed="${open}"`)
-  }).join('')}</div><div class="eyebrow">Історія обслуговування</div>`:'';
-  return popup('Вузли автомобіля',controls+[['front','Передні гальма'],['rear','Задні гальма'],['lights','Передні фари'],['engine','Двигун'],['gear','АКПП'],['cabin','Салон']].map(([key,label])=>btn('node/'+key,label,'secondary full')).join(''));
+  }).join('')}</div>`:info;
+  return popup('Меню авто',controls+'<div class="eyebrow">Вузли й обслуговування</div>'+[['front','Передні гальма'],['rear','Задні гальма'],['lights','Передні фари'],['engine','Двигун'],['gear','АКПП'],['cabin','Фільтр салону'],['inside','Салон'],['luggage','Багажне відділення']].map(([key,label])=>btn('node/'+key,label,'secondary full')).join(''));
  }
  if(id==='inside'||id==='luggage'){
   const boot=id==='luggage',name=boot?'Багажник':'Салон';

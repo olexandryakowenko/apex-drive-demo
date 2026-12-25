@@ -1,18 +1,34 @@
-import {mesh,build,soften,joints,closed,Wtex,Htex} from './coach.mjs?v=9';
+import {mesh,build,soften,joints,closed,Wtex,Htex,vehiclePoint,halfHeight} from './coach.mjs?v=10';
 const {min,max,abs,sin,cos}=Math;
+// One fixed, level turntable. Rotate into camera space with orthonormal axes
+// so depth cannot shear the roof or stretch the wheels as the car turns.
+const pitch=.039,tilt=sin(pitch),level=cos(pitch),lens=3650;
+const fit=(W,H,zoom)=>min(W/772,H/405)*zoom;
+// Apparent half-span for the hangar's two vertical amber strips.
+const span=(ca,sa)=>338*abs(ca)+125*abs(sa);
+const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+function project(W,H,ca,sa,scale,xpan,ypan,x,y,z){
+ const side=z*ca-x*sa,d=side*level+y*tilt,p=scale*lens/(lens-d);
+ return [W*(.5+xpan)+(x*ca+z*sa)*p,H*(.5+ypan)-(y*level-tilt*side)*p]
+}
+// Four independent contact patches in model space, using the same camera as
+// the body. Their distance from the viewer changes with each turn.
+const contacts=[174,591].flatMap(x=>[-110,110].map(z=>vehiclePoint(x,255,z)));
+export function floorPoints(W,H,yaw,zoom=1,x=0,y=0){
+ const ca=cos(yaw),sa=sin(yaw),scale=fit(W,H,zoom);
+ return contacts.map(p=>project(W,H,ca,sa,scale,x,y,...p));
+}
 let pixels,zbuffer,parts,atlas;
 const prepare=t=>{atlas=t;soften(t)};
-export function draw(tex,W,H,yaw,zoom=1,xpan=0,ypan=0,state=closed){
+export function draw(tex,W,H,yaw,zoom=1,xpan=0,ypan=0,state=closed,polished=false){
  if(!mesh.length)build();if(atlas!==tex)prepare(tex);
  if(!zbuffer||zbuffer.length!==W*H){
  zbuffer=new Float32Array(W*H);pixels=new Uint8ClampedArray(W*H*4);parts=new Uint8Array(W*H)
  }
  zbuffer.fill(-1e3);pixels.fill(0);parts.fill(0);
- let ca=cos(yaw),sa=sin(yaw),scale=min(W/802,H/405)*zoom;
+ let ca=cos(yaw),sa=sin(yaw),scale=fit(W,H,zoom);
  function pin(x,y,z){
-  x-=388;y=145-y;
-  const d=z*ca-x*sa,p=scale*3530/(3530-d);
-  return [W*(.5+xpan)+(x*ca+z*sa)*p,H*(.5+ypan)-(y-.098*d)*p]
+  return project(W,H,ca,sa,scale,xpan,ypan,...vehiclePoint(x,y,z))
  }
  const matrices=joints(state);
  const open=state.some(x=>x>0);
@@ -21,8 +37,9 @@ export function draw(tex,W,H,yaw,zoom=1,xpan=0,ypan=0,state=closed){
  const M=matrices[group];
  for(let j=0;j<verts.length;j+=6){
  const X=verts[j],Y=verts[j+1],Z=verts[j+2];
- const x=X*M[0]+Y*M[4]+Z*M[8]+M[12],y=X*M[1]+Y*M[5]+M[13],z=X*M[2]+Z*M[10]+M[14],d=z*ca-x*sa,p=scale*3530/(3530-d);
- P[j]=W*(.5+xpan)+(x*ca+z*sa)*p;P[j+1]=H*(.5+ypan)-(y-.098*d)*p;P[j+2]=d;P[j+3]=verts[j+3];P[j+4]=verts[j+4];P[j+5]=verts[j+5];
+ const x=X*M[0]+Y*M[4]+Z*M[8]+M[12],y=X*M[1]+Y*M[5]+M[13],z=X*M[2]+Z*M[10]+M[14];
+ const side=z*ca-x*sa,d=side*level+y*tilt,p=scale*lens/(lens-d);
+ P[j]=W*(.5+xpan)+(x*ca+z*sa)*p;P[j+1]=H*(.5+ypan)-(y*level-tilt*side)*p;P[j+2]=d;P[j+3]=verts[j+3];P[j+4]=verts[j+4];P[j+5]=verts[j+5];
  }
  for(let i=0;i<tri.length;i+=3){
  const a=tri[i]*6,b=tri[i+1]*6,c=tri[i+2]*6,x=P[a],y=P[a+1],ax=P[b]-x,ay=P[b+1]-y,bx=P[c]-x,by=P[c+1]-y,D=ax*by-ay*bx;
@@ -46,6 +63,42 @@ export function draw(tex,W,H,yaw,zoom=1,xpan=0,ypan=0,state=closed){
  }
  }
  }
+ // Light the finished surface once, reconstructing its position from depth.
+ // This keeps the sky tint and door reflections continuous across UV seams.
+ if(polished){
+  const cx=W*(.5+xpan),cy=H*(.5+ypan),invs=1/scale,iw=1/span(ca,sa);
+  for(let row=0;row<H;row++){
+   for(let k=row*W,end=k+W;k<end;k++){
+    const depth=zbuffer[k];if(depth<=-1e3)continue;
+    const unit=(1-depth/lens)*invs;
+    const y=(cy-row)*unit*level+tilt*depth;
+    const edge=abs((k-row*W-cx)*unit)*iw;
+    const l=k*4,shine=.12+min(1,pixels[l+1]/105)*.88;
+    const strip=max(0,1-abs(edge-.924)*20);
+    const warm=(.72*ease((edge-.53)*2.11)+.6*strip*strip)*ease((y+87)/72)*shine;
+    const sky=ease((y-12)/90)*(.51+.49*shine);
+    pixels[l]+=52*warm+5*sky;pixels[l+1]+=24*warm+14*sky;pixels[l+2]+=6*warm+24*sky;
+   }
+  }
+ }
+ // The software fallback uses the depth of each visible pixel to locate
+ // its reflection. This pass never changes which parts receive a tap.
+ if(polished){
+  const center=H*(.5+ypan);
+  for(let row=H-1;row>=max(0,Math.floor(center-scale*12));row--){
+   for(let k=row*W;k<(row+1)*W;k++){
+    const d=zbuffer[k];if(d<=-1e3)continue;
+    const floor=center+(halfHeight+d*tilt)*scale/(level*(1-d/lens));
+    const delta=Math.round(2*(floor-row));
+    if(delta<1||row+delta>=H)continue;
+    const dest=(k+delta*W)*4;
+    if(pixels[dest+3])continue;
+    const fade=max(0,1-delta/(190*scale));
+    pixels[dest]=pixels[4*k];pixels[dest+1]=pixels[4*k+1];pixels[dest+2]=pixels[4*k+2];
+    pixels[dest+3]=Math.round(92*fade*fade);
+   }
+  }
+ }
  return {pixels,parts,pin}
 }
 
@@ -65,19 +118,34 @@ export function hardware(canvas,tex){
  use(gl.VERTEX_SHADER,`attribute vec3 pos,uvl;
  uniform mat4 joint;
  uniform vec2 angle,scale,offset;
- varying vec3 v;
+ uniform float reflected;
+ varying vec4 v;
+ varying vec2 source;
  void main(){
  vec3 vertex=(joint*vec4(pos,1.)).xyz;
- float depth=vertex.z*angle.x-vertex.x*angle.y;
- float w=1.0-depth/3530.;
- vec2 q=vec2(vertex.x*angle.x+vertex.z*angle.y, vertex.y-.098*depth);
+ source=vec2((vertex.x*angle.x+vertex.z*angle.y)/dot(abs(angle),vec2(338.,125.)), vertex.y);
+ float clearance=vertex.y+${halfHeight};
+ vertex.y-=2.*reflected*clearance;
+ float side=vertex.z*angle.x-vertex.x*angle.y;
+ float depth=side*${level}+vertex.y*${tilt};
+ float w=1.0-depth/${lens.toFixed(1)};
+ vec2 q=vec2(vertex.x*angle.x+vertex.z*angle.y, vertex.y*${level}-side*${tilt});
  gl_Position=vec4(q*scale+offset*w,-depth/700.,w);
- v=vec3((uvl.xy+.5)/vec2(1536.,3584.),uvl.z);
+ v=vec4((uvl.xy+.5)/vec2(1536.,3584.),uvl.z,mix(1.,.34*(1.-smoothstep(0.,94.,clearance)),reflected));
  }`);
  use(gl.FRAGMENT_SHADER,`precision highp float;
- varying vec3 v;
+ varying vec4 v;
+ varying vec2 source;
  uniform sampler2D studio;
- void main(){gl_FragColor=vec4(texture2D(studio,v.xy).rgb*v.z,1.);}`);
+ void main(){
+  vec3 paint=texture2D(studio,v.xy).rgb*v.z;
+  float shine=.12+.88*min(1.,paint.g*255./105.);
+  float edge=abs(source.x);
+  float strip=max(0.,1.-abs(edge-.924)*20.);
+  float warm=(.72*smoothstep(.53,1.004,edge)+.6*strip*strip)*smoothstep(-87.,-15.,source.y)*shine;
+  float sky=smoothstep(12.,102.,source.y)*(.51+.49*shine);
+  gl_FragColor=vec4(paint+(vec3(52.,24.,6.)*warm+vec3(5.,14.,24.)*sky)/255.,v.w);
+ }`);
  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error('3D');
  gl.useProgram(p);
  const vertices=[],indices=[],batches=[];
@@ -88,6 +156,7 @@ export function hardware(canvas,tex){
  let shift=vertices.length/6;vertices.push(...verts);for(let id of tri)indices.push(id+shift)}
  if(vertices.length/6>=65536)throw Error('Index size limit');
  const joint=gl.getUniformLocation(p,'joint');
+ const reflected=gl.getUniformLocation(p,'reflected');
  const buffer=gl.createBuffer(),index=gl.createBuffer();
  gl.bindBuffer(gl.ARRAY_BUFFER,buffer); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,index); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),gl.STATIC_DRAW);
@@ -102,14 +171,21 @@ export function hardware(canvas,tex){
  gl.enable(gl.DEPTH_TEST);
  return {paint(W,H,yaw,zoom,x,y,state=closed){
   gl.viewport(0,0,W,H);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  const factor=2*min(W/802,H/405)*zoom;
+  const factor=2*fit(W,H,zoom);
   gl.uniform2f(angle,cos(yaw),sin(yaw));gl.uniform2f(scale,factor/W,factor/H);
   gl.uniform2f(offset,2*x,-2*y);
   const matrices=joints(state),open=state.some(x=>x>0);
-  for(const b of batches){
-   if(b.inner&&!open)continue;
-   gl.uniformMatrix4fv(joint,false,matrices[b.group]);
-   gl.drawElements(gl.TRIANGLES,b.count,gl.UNSIGNED_SHORT,b.offset)
+  // Reflect in the tyre contact plane. This extra pass is visual only and
+  // never affects the 3D picking buffer or the projection of the real body.
+  for(let mirror=1;mirror>=0;mirror--){
+   if(mirror&&zoom>=2.5&&y>=0)continue;
+   if(!mirror)gl.clear(gl.DEPTH_BUFFER_BIT);
+   gl.uniform1f(reflected,mirror);
+   for(const b of batches){
+    if(b.inner&&(!open||mirror))continue;
+    gl.uniformMatrix4fv(joint,false,matrices[b.group]);
+    gl.drawElements(gl.TRIANGLES,b.count,gl.UNSIGNED_SHORT,b.offset)
+   }
   }
  },destroy(){
   gl.deleteBuffer(buffer);gl.deleteBuffer(index);gl.deleteTexture(texture);gl.deleteProgram(p);

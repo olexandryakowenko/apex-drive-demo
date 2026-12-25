@@ -18,11 +18,36 @@ export const Wtex=1536,Htex=3584;
 export const groups=['body','hood','leftFront','leftRear','rightFront','rightRear','trunk'];
 export const closed=[0,0,0,0,0,0];
 export const picks=['','lights','leftFront','trunk','front','rear','hood','leftRear','rightFront','rightRear','engine','inside','luggage'];
+// The texture elevations have independent scales. Calibrate the shell once in
+// vehicle space, before the rigid hinges or the camera act on it. BMW G30
+// dimensions (mm), BMW Group technical drawing, 10/2016, p. 13.
+const mm=417/2975,axle=174+(4936/2-862)*mm;
+const tire=48/53;
+export const halfHeight=1466*mm/2;
+const middleScale=(208.5-58*tire)/(208.5-58);
+const upperScale=(1466*mm-48-57*tire)/(145-38.592);
+export const pivot=[382.5+(axle-382.5)/middleScale,145+height(145)/upperScale,0];
+const frontTip=55.368,rearTip=720.947;
+function station(x){
+ // The wheel arches and tyres must remain concentric. Reserve the extra
+ // overhang for the bumpers and quarters outside the two wheel arches.
+ const c=x<382.5?174:591,d=x-c,r=abs(d);
+ if(r<=58)return c-axle+d*tire;
+ if(x<174)return 174-axle-58*tire-(r-58)*(862*mm-58*tire)/(174-frontTip-58);
+ if(x>591)return 591-axle+58*tire+(r-58)*(1099*mm-58*tire)/(rearTip-591-58);
+ return c-axle+Math.sign(d)*(58*tire+(r-58)*middleScale);
+}
+function height(y){
+ const base=48-halfHeight;
+ return y>=145?base+(202-y)*tire:base+57*tire+(145-y)*upperScale;
+}
+const lateral=z=>z*(1868*mm/264.8);
+export function vehiclePoint(x,y,z){return [station(x),height(y),lateral(z)]}
 export function joints(q=closed){
  // Column-major rigid transforms. The camera never receives panel state.
  const mats=[];
  function add(x,y,z,a,vertical){
-  x-=388;y=145-y;const c=cos(a),s=sin(a);
+  [x,y,z]=vehiclePoint(x,y,z);const c=cos(a),s=sin(a);
   mats.push(new Float32Array(vertical?
     [c,0,s,0, 0,1,0,0, -s,0,c,0, x*(1-c)+s*z,0,z*(1-c)-s*x,1]:
     [c,s,0,0,-s,c,0,0,0,0,1,0, x*(1-c)+s*y,y*(1-c)-s*x,0,1]))
@@ -40,7 +65,7 @@ function surface(n,m,pick,group,fn,inner=false){
  const verts=[],tri=[];
  for(let b=0;b<=m;b++)for(let a=0;a<=n;a++){
   const [x,y,z,tu,tv,bri=1]=fn(a/n,b/m);
-  verts.push(x-388,145-y,z,tu,tv,bri);
+  verts.push(station(x),height(y),lateral(z),tu,tv,bri);
   let i=b*(n+1)+a;
   if(a*b)tri.push(i-n-2,i-1,i,i-n-2,i,i-n-1);
  }
@@ -49,13 +74,16 @@ function surface(n,m,pick,group,fn,inner=false){
 const shade=(p,k=.4)=>[...p,384,62,k];
 const ht=x=>curve(x,[72,137,105,124,164,115,227,109,266,106,354,104,495,101,555,100,623,99,667,100,704,106]);
 const wide=(x,y)=>curve(x,[72,99,104,120,150,130,191,131,264,127,457,126,530,128,593,131,644,129,680,123,704,106])+curve(y,[90,-4,108,-2,125,1,151,0,199,-3,208,-4,220,-2,226,-3]);
-const roof=x=>curve(x,[266,106,290,91,319,73,347,57,370,49,397,45,435,43.4,462,43.6,497,45.7,525,50.1,552,58.5,579,71.2,608,86,633,98]);
-const sill=x=>curve(x,[72,217,128,225,263,228,520,227,648,224,704,209]);
+// Roll the shoulders down towards the pillars, keeping the centre height
+// unchanged. Keep the glass and the side window trim on the same section.
+const shoulder=x=>4.4*smooth(min((x-266)/104,(633-x)/115));
+const roof=x=>curve(x,[266,106,290,91,319,73,347,57,370,49,397,45,435,43.4,462,43.6,497,45.7,525,50.1,552,58.5,579,71.2,608,86,633,98])+shoulder(x);
+const sill=x=>curve(x,[72,222,128,227,263,228,520,227,648,224,704,213]);
 function bottom(x){
  const dx=min(abs(x-174),abs(x-591));
  return dx<56?201-sqrt(56**2-dx**2):dx<58?mix(201,sill(x),(dx-56)/2):sill(x)
 }
-const crown=x=>curve(x,[266,110,364,97,435,95,513,96,588,103,633,110]);
+const crown=x=>curve(x,[266,115,312,100,370,87,435,84,518,87,588,101,633,115]);
 function windowZ(x,y){return mix(crown(x),wide(x,ht(x)),unit((y-roof(x))/max(.01,ht(x)-roof(x))))}
 const A=y=>curve(y,[107,286,118,276,133,273,163,272.5,209,273]);
 const B=y=>curve(y,[44,443,70,438,101,433,120,429,148,426,192,426,209,427]);
@@ -64,12 +92,22 @@ const C=y=>curve(y,[51,519,66,556,85,582,101,577,130,562,166,541,194,525,208,512
 function fascia(rear,z,v){
  const x0=rear?704:72,S=rear?1:-1,cap=1-z**4;
  const top=ht(x0)-(1-z*z)*(rear?9:12);
- const y=mix(top,bottom(x0)-cap*(rear?-3:0),v);
+ const y=mix(top,bottom(x0)+cap*(rear?3:2),v);
  const x=x0+S*(14*cap+(rear?3:2.7)*sin(PI*3*v)*cap);
  const w=wide(x0,y),u=rear?1154+z*mix(124,148,smooth(v*2)):385+z*mix(124,150,smooth(v*2-.4));
  return [x,y,w*z,u,rear?mix(790,921,v):mix(135,255,v)]
 }
 export function soften(tex){
+ // The narrow unused strip beside the trim atlas carries a continuous
+ // tread, including four channels and rounded rubber shoulders.
+ for(let j=0;j<=480;j++)for(let i=0;i<=144;i++){
+  const t=(i-72)/70,r=abs(t);
+  const grooves=[.20,.58].some(v=>abs(r-v)<.034);
+  const cut=Math.cos(PI*2*(j/6+1.61*r))<-.70;
+  const light=(grooves?5:cut?10:19+5*(1-r)+3*Math.cos(i*1.43))*(1-.5*smooth((r-.77)/.24));
+  const k=4*((2418+j)*Wtex+1310+i);
+  tex[k]=light;tex[k+1]=light;tex[k+2]=light*1.12;tex[k+3]=255
+ }
  // The top surfaces are visible at grazing angles. Use a continuous metallic
  // finish so a front-view reflection is never stretched across a raised lid.
  for(let i=0;i<=210;i++)for(let j=0;j<=190;j++){
@@ -90,9 +128,9 @@ export function soften(tex){
 function wheel(cx,s){
  const k=cx===174?4:5;
  // Rounded tyre shoulders and a continuous sidewall around a flat alloy face.
- surface(64,6,k,0,(u,v)=>{
-  const t=2*PI*u,r=50.8+2.2*sin(v*PI);
-  return [cx+r*cos(t),202+r*sin(t),s*(91+35*v),174+50*cos(t),543+50*sin(t),.52]
+ surface(80,10,k,0,(u,v)=>{
+  const t=2*PI*u,r=53-2.2*(2*v-1)**6;
+  return [cx+r*cos(t),202+r*sin(t),s*(91+35*v),1312+140*v,2418+480*u,.85-.31*sin(t)]
  });
  surface(64,8,k,0,(u,v)=>{
   let x=cx+51*v*cos(2*PI*u),y=202+51*v*sin(2*PI*u);
@@ -109,7 +147,8 @@ function cabin(s){
  const seam=(j,t)=>j===0?curve(t,[0,340,.32,320,.65,304,1,286]):j===1?mix(443,433,t):curve(t,[0,521,.35,548,.72,574,1,577]);
  const rail=(x)=>min(ht(x),roof(x)+4.1);
  function glassPoint(x,y){
-  return [x,y,windowZ(x,y)*s,x,341+y+1.85]
+  const shift=shoulder(x)*(1-smooth((y-roof(x))/max(1,ht(x)-roof(x))));
+  return [x,y,windowZ(x,y)*s,x,341+y+1.85-shift]
  }
  // Window bands follow the same roof curve as the front and rear glazing.
  surface(82,1,0,0,(u,v)=>{
@@ -182,32 +221,52 @@ function cabin(s){
   },true);
  }
  surface(50,2,0,0,(u,v)=>{const x=mix(272,512,u),y=mix(209,sill(x),v);return [x,y,wide(x,y)*s,x,341+y]});
- surface(20,8,pick,g,(u,v)=>{
-  const x=319+15*cos(PI*2*u)*sin(PI*v),y=96+8*cos(PI*v);
-  return [x,y,s*(130+13*sin(PI*2*u)*sin(PI*v)),x,y+341]
+ // Rounded housing and mounting foot share the door hinge.
+ const round=x=>Math.sign(x)*abs(x)**.68;
+ for(const glass of [false,true])surface(glass?12:32,12,pick,g,(u,v)=>{
+  const a=(glass?mix(-.22,.22,u):mix(.22,1.78,u))*PI;
+  const dx=round(cos(a))*round(sin(PI*v)),dz=round(sin(a))*round(sin(PI*v));
+  const x=318+13*dx+2.5*dz,y=95+8*round(cos(PI*v))-1.65*dz;
+  const z=135.4+15.29*dz;
+  if(glass)return [x,y,s*z,1005-15*dz,780+(y-95),.84];
+  return [x,y,s*z,233+13*cos(a+.58),93+(y-95)*.99,.83+.11*dz-.10*dx]
  });
+ surface(6,8,pick,g,(u,v)=>shade([313+u*6+6*cos(2*PI*v),102-6*u+3*sin(2*PI*v),s*(114+17*u)],.82));
 }
 
-// Continuous rails from the cowl to the roof and rear window.
+// Both panes and the roof share one crowned section. Keeping the transverse
+// rails almost straight in plan prevents the sloping pillars pulling down
+// the middle of the top glass line. t is -1 to +1 across the car.
+export function roofPoint(k,u,t){
+ const edge=t*t;
+ const front=370,back=518;
+ const station=k===0?mix(266,front,u):k===1?mix(front,back,u):mix(back,633,u);
+ const shift=k===0?-12*u:k===1?mix(-12,11,u):11*(1-u);
+ const x=station+shift*(1-edge);
+ const bow=k===1?4.7:k===0?mix(10,4.7,u):mix(4.7,8,u);
+ const curveWeight=k===1?1:k===0?u:1-u;
+ const y=roof(station)-(1-edge)*(bow+shoulder(station))-curveWeight*1.15*(edge-edge**7);
+ return [x,y,t*crown(station)]
+}
 function glasshouse(){
- for(const side of [-1,1])surface(75,2,0,0,(u,v)=>{
-  const x=mix(266,633,u),t=side*(1-.056*v);
-  const y=roof(x)-(1-t*t)*9-.42;
-  return [x,y,crown(x)*t,1405+t*98,1260+u*130,.98]
- });
- for(const [lo,hi,k] of [[266,370,0],[370,517,1],[517,633,2]]){
-  surface(34,24,0,0,(u,v)=>{
-   const t=2*v-1,edge=t*t;
-   const front=349+36*edge,back=544-34*edge;
-   const x=k===0?mix(266,front,u):k===1?mix(front,back,u):mix(back,633,u);
-   const y=roof(x)-(1-t*t)*(k===1?4.7:k===0?mix(10,4.7,u):mix(4.7,8,u));
-   const w=crown(x);
+ for(const k of [0,1,2]){
+  surface(36,40,0,0,(u,v)=>{
+   const t=2*v-1;
    const tx=k===0?385+t*mix(119,72,u):k===1?1405+t*101:1154+t*mix(72,110,u);
-   const ty=k===0?mix(101,45+11*t*t,u):k===1?1230+185*u:mix(728+8*t*t,772,u);
-
-   return [x,y,t*w,tx,ty,k===1?.88:k===0?1-.4*u:.86]
+   const ty=k===0?mix(99,44+6*t*t,u):k===1?1230+185*u:mix(726+6*t*t,772,u);
+   return [...roofPoint(k,u,t),tx,ty,k===1?.81:k===0?1-.15*u:.9]
   })
+  for(const side of [-1,1])surface(48,6,0,0,(u,v)=>{
+   const r=k===1?.071:.076+.09*(k===0?u:1-u)**17;
+   const t=side*(1-r*v),[x,y,z]=roofPoint(k,u,t);
+   return [x,y-.07-.08*sin(v*PI),z,1405+t*98,1260+((u+k)/3)*130,.78+.18*sin(v*PI)]
+  });
  }
+ // Fine curved trim at the glass boundary, following the actual metal.
+ for(const rear of [false,true])surface(56,6,0,0,(u,v)=>{
+  const t=(2*u-1)*.863,[x,y,z]=roofPoint(1,rear?1-.043*v:.043*v,t);
+  return [x,y-.14,z,1405+t*30,1295,(.48+.78*sin(PI*v))*(1-.35*t*t)]
+ });
 }
 function covers(rear){
  const x0=rear?704:72,end=rear?633:266,group=rear?6:1,id=rear?3:6,content=rear?12:10;

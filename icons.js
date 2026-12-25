@@ -1,4 +1,12 @@
 const paths={
+ prev:'m14.5 5-7 7 7 7',
+ next:'m9.5 5 7 7-7 7',
+ tune:'M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0m6 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+ orbit:'M7 7C1 8 0 14 7 15.6c6 1.6 15 .1 15-4.1 0-2.1-2.7-3.7-6-4.3M8 13l3 3-3 3M9 6l3-2 3 2v4l-3 2-3-2z',
+ hood:'M2 14v-3l2-2h16l2 2v3M4 9l3-6h10l3 6M6 12h3m6 0h3M2 14v4h20v-4M4 18v2h3v-2m10 0v2h3v-2M9 15h6',
+ door:'M3 19v-8l6-7h11a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 11h18m-5 3h2',
+ boot:'M6 8 4 6l1-3h14l1 3-2 2M5 9h14l3 3v6H2v-6l3-3Zm2 0v5h10V9M3 12h2m14 0h2M4 18v2h3v-2m10 0v2h3v-2',
+ nodes:'M5 3h3v4H5zM16 3h3v4h-3zM5 17h3v4H5zM16 17h3v4h-3zM8 5h8M8 19h8M12 5v5m0 4v5M9 10h6v4H9z',
  garage:'M3 20V8l9-5 9 5v12M7 20V10h10v10M7 14h10M7 18h10',
  car:'M3 16V12l2-2 2-5h10l2 5 2 2v5H3v-1ZM5 10h14M6 14h2m8 0h2M5 17v2m14-2v2',
  clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',

@@ -1,7 +1,16 @@
-import {draw,hardware} from './twin.mjs?v=9';
-import {picks,groups,Wtex,Htex,closed} from './coach.mjs?v=9';
+import {draw,hardware,floorPoints} from './twin.mjs?v=10';
+import {picks,groups,Wtex,Htex,closed} from './coach.mjs?v=10';
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 const start=.72;
+const pi=Math.PI;
+const views=[0,start,pi/2,pi-start,pi,pi+start,pi*1.5,2*pi-start];
+// Jump to the next photographic composition from any free-drag position.
+// Keep the angle unwrapped to avoid a long sweep at 0° and 360°.
+export function nextView(from,direction){
+ const local=((from*direction)%(2*pi)+2*pi)%(2*pi);
+ const next=views.find(v=>v>local+.012)??2*pi+(local>2*pi-.012?start:0);
+ return from+(next-local)*direction
+}
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 let texture;
 function loadAtlas(){
@@ -18,15 +27,22 @@ function loadAtlas(){
  return texture
 }
 export function mount(root,choose){
- const $=s=>root.querySelector(s),stage=$('.stage'),photo=$('.photoframe'),tip=$('.model-hint'),under=$('.under');
+ const $=s=>root.querySelector(s),stage=$('.stage'),photo=$('.photoframe'),tip=$('.model-hint'),dial=$('.dial i');
+ let turn=null;
  let canvas=$('canvas'),tex,gl,cpu,dead=false,angle=start,mag=1,panX=0,panY=0,stop=0,frame=0,spin=0,coast=0,last=0;
  let fingers=new Map(),tap=true,anchor,pinch=false,drag=false,flash=null,delay=0,failed=false,animating=false;
  const progress=closed.slice(),target=closed.slice(),state=closed.slice(),duration=[670,540,530,540,530,640];
  const controls=[...root.querySelectorAll('[data-mode]')];
+ const imprints=[...stage.querySelectorAll('.contact')];
  const drawLater=()=>{if(!frame&&!dead)frame=requestAnimationFrame(loop)};
  function loop(now){
   frame=0;if(dead)return;
   const dt=clamp(now-last,0,70);last=now;
+  if(turn){
+   const k=clamp((now-turn.time)/turn.duration,0,1);
+   angle=turn.from+(turn.to-turn.from)*k*k*(3-2*k);
+   if(k>=1){angle=turn.to;turn=null}
+  }
   if(spin){
    const u=clamp((now-spin.time)/7200,0,1);
    angle=spin.from+Math.PI*2*u-Math.sin(2*Math.PI*u);
@@ -43,53 +59,45 @@ export function mount(root,choose){
    state[i]=p*p*(3-2*p);if(p!==target[i])animating=true
   }
   paint();
-  if(spin||coast||animating)drawLater();
+  if(spin||turn||coast||animating)drawLater();
  }
  let lastZoom,shadow,slide;
  function paint(){
   if(!tex||!stage.clientWidth)return;
-  const moving=spin||coast||drag||pinch||animating;
+  const moving=spin||turn||coast||drag||pinch||animating;
   // One aspect ratio for both render paths, including the in-motion buffer.
-  const width=stage.clientWidth;
+  const width=stage.clientWidth,height=stage.clientHeight;
   const W=gl?Math.min(2048,Math.round(width*Math.max(1.8,devicePixelRatio||1))):
    moving?Math.min(704,Math.max(548,Math.round(width*1.6))):Math.min(1430,Math.round(width*2.55));
-  const H=Math.round(W*stage.clientHeight/width);
+  const H=Math.round(W*height/width);
   if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
   if(gl)gl.paint(W,H,angle,mag,panX,panY,state);
   else {
-   const data=draw(tex,W,H,angle,mag,panX,panY,state);
+   const data=draw(tex,W,H,angle,mag,panX,panY,state,true);
    cpu.putImageData(new ImageData(data.pixels,W,H),0,0)
   }
-  const size=(.49+.51*Math.abs(Math.cos(angle)))*mag;
+  const contact=floorPoints(W,H,angle,mag,panX,panY);
+  const size=(.54+.55*Math.abs(Math.cos(angle)))*mag;
+  imprints.forEach((el,i)=>{
+   const [x,y]=contact[i];
+   el.style.transform='translate('+(x/W*width)+'px,'+(y/H*height)+'px) translate(-50%,-50%) scale('+mag+')';
+  });
   if(shadow!==size)stage.style.setProperty('--shadow',shadow=size);
   if(slide!==panX){slide=panX;stage.style.setProperty('--slide',panX*100+'%')}
-  stage.style.setProperty('--floor',(.5+panY+.247*mag)*100+'%');
-  if(lastZoom!==mag){
-   lastZoom=mag;$('.zoom-value').textContent=Number(mag.toFixed(1)).toLocaleString('uk-UA')+'×';
-   $('[data-mode=minus]').disabled=mag<=1;
-   $('[data-mode=plus]').disabled=mag>=4
-  }
+  stage.style.setProperty('--floor',contact.reduce((sum,p)=>sum+p[1],0)*25/H+'%');
+  dial.style.transform='translateX('+((angle*180/pi)%45)+'px)';
+  if(lastZoom!==mag){lastZoom=mag;labels()}
  }
  function labels(){
   photo.hidden=!!tex;canvas.hidden=!tex;
-  $('[data-node=parts]').disabled=!(tex||failed);
-  const doors=target.slice(1,5).some(Boolean),any=target.some(Boolean);
-  const on={hood:target[0],doors,trunk:target[5],spin};
-  for(const b of controls){
-   const id=b.dataset.mode;
-   if(id in on)b.setAttribute('aria-pressed',String(!!on[id]));
-   if(!tex||!['plus','minus'].includes(id))b.disabled=!tex
-  }
-  $('[data-mode=spin]').textContent=spin?'Стоп':'360°';
-  const msg=failed?'Модель не завантажилася':!tex?'Завантажуємо модель…':'Поверніть авто або торкніться деталі';
-  tip.textContent=msg;stage.setAttribute('aria-label',msg+'. Стрілки ліворуч і праворуч обертають авто. Плюс і мінус змінюють масштаб.');
-  const markup=failed?'<button data-mode="retry">Спробувати ще раз</button>':
-    (on.hood?'<button data-node="engine">Двигун</button><button data-node="gear">АКПП</button>':'')+
-    (doors?'<button data-node="inside">У салон</button>':'')+
-    (on.trunk?'<button data-node="luggage">У багажник</button>':'')+
-    (any?'<button data-mode="close">Закрити все</button>':'');
-  under.hidden=!markup;
-  if(under.innerHTML!==markup)under.innerHTML=markup;
+  for(const b of controls)b.disabled=!tex;
+  const msg=failed?'Модель не завантажилася':!tex?'Завантажуємо модель…':
+    spin?'Торкніться авто, щоб зупинити обертання':
+    target.some(Boolean)?'Торкніться відкритої деталі, щоб закрити':
+    mag>1?'Зведіть пальці, щоб зменшити авто':'Обертайте авто або торкніться деталі';
+  if(tip.textContent!==msg)tip.textContent=msg;
+  if(failed)tip.insertAdjacentHTML('beforeend',' <button class="link" data-mode="retry">Повторити</button>');
+  stage.setAttribute('aria-label',msg+'. Стрілки обертають авто. Плюс і мінус змінюють масштаб. Enter відкриває меню авто.');
  }
  function fallback(){
   canvas.replaceWith(canvas=document.createElement('canvas'));gl=null;cpu=canvas.getContext('2d');labels();drawLater()
@@ -105,7 +113,7 @@ export function mount(root,choose){
   else canvas.addEventListener('webglcontextlost',()=>{if(!dead)fallback()},{once:true});
   labels();paint();
  }
- function halt(){if(spin){spin=0;labels()}coast=0;clearTimeout(delay);flash?.cancel();flash=null}
+ function halt(){turn=null;if(spin){spin=0;labels()}coast=0;clearTimeout(delay);flash?.cancel();flash=null}
  function panel(which){
   // Target an independent hinge. Neither the camera nor any other hinge is reset.
   if(which==='close')target.fill(0);
@@ -120,7 +128,18 @@ export function mount(root,choose){
   panX=limit((x-.5)-(x-.5-panX)*mag/old);panY=limit((y-.5)-(y-.5-panY)*mag/old);drawLater()
  }
  function action(id,x=.5,y=.5){
+  const requested=turn?.to??angle,wasSpinning=!!spin;
   halt();
+  if(id==='prev'||id==='next'){
+   const to=nextView(requested,id==='prev'?-1:1);
+   if(reduced())angle=to;
+   else turn={time:performance.now(),from:angle,to,duration:Math.min(520,225+Math.abs(to-angle)*172)};
+   drawLater();return
+  }
+  if(id==='spin'){
+   if(!wasSpinning&&tex){spin={from:angle,time:performance.now()};labels();drawLater()}
+   return
+  }
   if(id==='retry'){init();return}
   if(groups.includes(id)||id==='doors'||id==='close')panel(id);
   else if(id==='reset'){angle=start;mag=1;panX=panY=0;drawLater()}
@@ -148,9 +167,10 @@ export function mount(root,choose){
  const distance=([a,b])=>Math.hypot(a.x-b.x,a.y-b.y);
  stage.addEventListener('pointerdown',e=>{
   if(!tex||e.button!==0||fingers.size>=2)return;
+  const wasSpinning=!!spin;
   halt();stop=0;stage.setPointerCapture(e.pointerId);
-  fingers.set(e.pointerId,loc(e));tap=fingers.size===1;anchor=loc(e);
-  if(!tap)pinch=true;
+  fingers.set(e.pointerId,loc(e));tap=fingers.size===1&&!wasSpinning;anchor=loc(e);
+  if(fingers.size===2)pinch=true;
  });
  stage.addEventListener('pointermove',e=>{
   const a=fingers.get(e.pointerId);if(!a)return;
@@ -200,23 +220,17 @@ export function mount(root,choose){
   else if(e.key==='Enter')action('parts');else return;
   e.preventDefault()
  });
- root.addEventListener('pointerdown',e=>{
-  const control=e.target.closest('[data-mode],[data-node]');
-  if(control&&control.dataset.mode!=='spin')halt()
- });
  root.addEventListener('click',e=>{
-  const button=e.target.closest('[data-mode],[data-node]');if(!button)return;
-  const id=button.dataset.mode||button.dataset.node;
-  if(id==='spin'){
-   const old=spin;halt();
-   if(!old&&tex)spin={from:angle,time:performance.now()};labels();drawLater()
-  }else action(id)
+  const button=e.target.closest('[data-mode]');if(button)action(button.dataset.mode)
  });
  const observer=new ResizeObserver(drawLater);observer.observe(stage);
  init();
  return {
   dispose(){dead=true;halt();observer.disconnect();cancelAnimationFrame(frame);gl?.destroy()},
-  isOpen(name){return !!target[groups.indexOf(name)-1]},
+  get zoom(){return mag},
+  get hasOpen(){return target.some(Boolean)},
+  control(name){if(tex&&!dead)action(name)},
+  isOpen(name){return name==='doors'?target.slice(1,5).some(Boolean):name==='spin'?!!spin:!!target[groups.indexOf(name)-1]},
   toggle(name){if(tex&&!dead&&groups.indexOf(name)>0)action(name)},
   get ready(){return !!tex&&!dead}
  }

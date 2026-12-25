@@ -1,5 +1,5 @@
-import {draw,hardware,floorPoints} from './twin.mjs?v=10';
-import {picks,groups,Wtex,Htex,closed} from './coach.mjs?v=10';
+import {draw,hardware,floorPoints,cameraPitch,frameY} from './twin.mjs?v=11';
+import {picks,groups,Wtex,Htex,closed} from './coach.mjs?v=11';
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 const start=.72;
 const pi=Math.PI;
@@ -71,12 +71,13 @@ export function mount(root,choose){
    moving?Math.min(704,Math.max(548,Math.round(width*1.6))):Math.min(1430,Math.round(width*2.55));
   const H=Math.round(W*height/width);
   if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
-  if(gl)gl.paint(W,H,angle,mag,panX,panY,state);
+  const pitch=cameraPitch(state[0]),y=frameY(angle,state[0],panY);
+  if(gl)gl.paint(W,H,angle,mag,panX,y,state,pitch);
   else {
-   const data=draw(tex,W,H,angle,mag,panX,panY,state,true);
+   const data=draw(tex,W,H,angle,mag,panX,y,state,true,pitch);
    cpu.putImageData(new ImageData(data.pixels,W,H),0,0)
   }
-  const contact=floorPoints(W,H,angle,mag,panX,panY);
+  const contact=floorPoints(W,H,angle,mag,panX,y,pitch);
   const size=(.54+.55*Math.abs(Math.cos(angle)))*mag;
   imprints.forEach((el,i)=>{
    const [x,y]=contact[i];
@@ -84,6 +85,7 @@ export function mount(root,choose){
   });
   if(shadow!==size)stage.style.setProperty('--shadow',shadow=size);
   if(slide!==panX){slide=panX;stage.style.setProperty('--slide',panX*100+'%')}
+  stage.style.setProperty('--horizon',(-11-state[0]*6)+'%');
   stage.style.setProperty('--floor',contact.reduce((sum,p)=>sum+p[1],0)*25/H+'%');
   dial.style.transform='translateX('+((angle*180/pi)%45)+'px)';
   if(lastZoom!==mag){lastZoom=mag;labels()}
@@ -115,7 +117,7 @@ export function mount(root,choose){
  }
  function halt(){turn=null;if(spin){spin=0;labels()}coast=0;clearTimeout(delay);flash?.cancel();flash=null}
  function panel(which){
-  // Target an independent hinge. Neither the camera nor any other hinge is reset.
+  // Target an independent hinge. Preserve yaw, pan, zoom and all other hinges.
   if(which==='close')target.fill(0);
   else if(which==='doors')target.fill(target.slice(1,5).some(Boolean)?0:1,1,5);
   else {const i=groups.indexOf(which)-1;if(i<0)return;target[i]=1-target[i]}
@@ -154,7 +156,7 @@ export function mount(root,choose){
  function hit(x,y){
   if(!tex)return;
   const W=520,H=Math.round(W*stage.clientHeight/stage.clientWidth);
-  const d=draw(tex,W,H,angle,mag,panX,panY,state);
+  const d=draw(tex,W,H,angle,mag,panX,frameY(angle,state[0],panY),state,false,cameraPitch(state[0]));
   const k=clamp(Math.round(y*H),0,H-1)*W+clamp(Math.round(x*W),0,W-1);
   const part=picks[d.parts[k]];
   if(part==='front'||part==='rear'){

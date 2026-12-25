@@ -44,7 +44,7 @@ function height(y){
 const lateral=z=>z*(1868*mm/264.8);
 export function vehiclePoint(x,y,z){return [station(x),height(y),lateral(z)]}
 export function joints(q=closed){
- // Column-major rigid transforms. The camera never receives panel state.
+ // Column-major rigid transforms. Hinges rotate independently of camera elevation.
  const mats=[];
  function add(x,y,z,a,vertical){
   [x,y,z]=vehiclePoint(x,y,z);const c=cos(a),s=sin(a);
@@ -55,8 +55,8 @@ export function joints(q=closed){
  add(388,145,0,0,false);
  add(251,104,0,-.98*unit(q[0]),false);
  for(let sign of [1,-1]){
-  add(278,112,120*sign,sign*1.07*unit(q[sign===1?1:3]),true);
-  add(439,113,121*sign,sign*.98*unit(q[sign===1?2:4]),true)
+  add(278,112,120*sign,sign*1.16*unit(q[sign===1?1:3]),true);
+  add(439,113,121*sign,sign*1.15*unit(q[sign===1?2:4]),true)
  }
  add(632,96,0,1.39*unit(q[5]),false);
  return mats
@@ -98,6 +98,7 @@ function fascia(rear,z,v){
  return [x,y,w*z,u,rear?mix(790,921,v):mix(135,255,v)]
 }
 export function soften(tex){
+ trimSwatches(tex);
  // The narrow unused strip beside the trim atlas carries a continuous
  // tread, including four channels and rounded rubber shoulders.
  for(let j=0;j<=480;j++)for(let i=0;i<=144;i++){
@@ -139,6 +140,124 @@ function wheel(cx,s){
  surface(48,1,k,0,(u,v)=>shade([cx+56*cos(PI*u),201-56*sin(PI*u),s*(84+46*v)],.4));
  surface(48,1,k,0,(u,v)=>shade([cx+51*v*cos(PI*2*u),202+51*v*sin(PI*2*u),91*s],.27));
 }
+// Cabin trim occupies a narrow unused column beside the tyre texture.
+const leather=0,coal=1,chrome=2,piping=3,light=4;
+function trimSwatches(tex){
+ const colors=[[131,71,40],[32,32,35],[158,156,150],[217,151,94],[255,174,83]];
+ colors.forEach((rgb,i)=>{
+  for(let j=0;j<64;j++)for(let k=0;k<64;k++){
+   const idx=4*((2960+i*72+j)*Wtex+1320+k);
+   const grain=i===leather?1+.074*sin(j*3.7+k*1.32)*cos(k*4.15-j*.66):1;
+   for(let c=0;c<3;c++)tex[idx+c]=rgb[c]*grain;
+   tex[idx+3]=255
+  }
+ })
+}
+function trim(p,mat,f=1,u=.5,v=.5){
+ return [...p,1322+u*59,2962+mat*72+v*59,f]
+}
+// Negative X points towards the radiator. Each cushion, bolster and headrest
+// sits on the chassis, so the driver and passenger both face the dashboard.
+function interior(){
+ const rounded=(x,r=.5)=>Math.sign(x)*abs(x)**r;
+ function pad(x,y,z,rx,ry,rz,mat,k=1,lean=0,n=16,m=10){
+  surface(n,m,11,0,(u,v)=>{
+   const a=u*2*PI,b=v*PI,h=rounded(cos(b)),r=rounded(sin(b));
+   const dx=r*rounded(cos(a)),dz=r*rounded(sin(a));
+   // Soft skylight across the surface, darker at the seams and tracks.
+   const l=(.67-.47*cos(b)-.21*cos(a)*sin(b)+.11*abs(sin(a))
+    +.36*exp(-(((h+.72)*6)**2))*(.52-.48*cos(a)))*(.77+.23*unit((160-y)/65));
+   const seat=mat===leather&&ry>30;
+   const seam=seat?1-.35*exp(-(((h+.46)*24)**2))-.2*exp(-(((h-.71)*30)**2)):1;
+   const occlusion=mat===leather?.72+.28*smooth((abs(z+dz*rz)-25)/65):1;
+   return trim([x+dx*rx-lean*h,y+h*ry,z+dz*rz],mat,k*l*seam*occlusion,u,v)
+  },true)
+ }
+ const small=(...args)=>pad(...args,0,10,6);
+ const shell=(n,m,fn)=>surface(n,m,11,0,fn,true);
+ // Carpet, parcel shelf, centre console and footwells.
+ shell(2,2,(u,v)=>trim([267+310*u,204,v*242-121],coal,.25));
+ shell(2,2,(u,v)=>trim([561+64*u,99,v*202-101],coal,.48));
+ shell(2,2,(u,v)=>trim([561,99+106*u,v*202-101],coal,.45));
+ pad(356,180,0,78,25,21,coal,.8);
+ pad(389,152,0,34,9,20,leather,.84);
+ small(333,153,0,24,2,18,chrome,.62);
+ small(332,150,0,21,2,16,coal);
+ small(336,145,0,5,8,4,chrome,.9);
+ small(338,139,0,6,5,5,coal,1.7);
+ // The rear bench is carried by a full-width plinth.
+ pad(500,191,0,48,16,99,coal,.98);
+ pad(467,187,0,9,10,99,leather,.66);
+ // Dash, brushed strip, instrument binnacle and driver-only steering wheel.
+ pad(287,125,0,27,22,111,coal,1.16);
+ pad(282,161,0,16,43,106,coal,.66);
+ shell(2,2,(u,v)=>trim([272+28*u,141+63*v,0],coal,.41));
+ pad(312,142,0,20,18,10,coal,.89);
+ pad(308,121,0,5,2,108,chrome,.47);
+ pad(311,124,0,3,.65,107,light,.78);
+ pad(298,106,59,16,9,30,coal,.91);
+ pad(315,126,59,13,8,9,coal);
+ shell(36,8,(u,v)=>{
+  const a=u*2*PI,b=v*2*PI,r=23+2.5*cos(b);
+  return trim([328-6*cos(a)+2.6*sin(b),124+r*cos(a),59+r*sin(a)],coal,1.18-.68*cos(a)+.34*sin(b))
+ });
+ small(330,124,59,6,9,10,coal,1.7);
+ small(328,125,59,2.5,3,22,chrome,.64);
+ pad(331,135,59,1.6,12,3,chrome,.65,-3,10,6);
+ for(const s of [-1,1]){
+  // B-post, weatherstrips, sill and seat belt.
+  shell(5,14,(u,v)=>{
+   const y=49+161*v,x=B(y)+(2*u-1)*7;
+   const z=y<104?windowZ(x,y):wide(x,y);
+   return trim([x,y,(z-6)*s],coal,.48+.51*sin(PI*u))
+  });
+  shell(1,10,(u,v)=>trim([B(84+103*v)-4+6*u,84+103*v,(111-8*v)*s],coal,1.24));
+  shell(4,4,(u,v)=>trim([273+239*u,209-6*v,(124-27*v)*s],coal,.54+.45*sin(v*PI)));
+  small(354,208,s*118,54,1,4,chrome,1.24);
+  small(473,208,s*118,32,1,4,chrome,1.12);
+  // Front tracks and adjustment switches.
+  pad(364,189,s*62,42,12,40,coal,1.2);
+  small(349,188,s*103,9,2.6,1.6,chrome,.94);
+  pad(365,186,s*103,2,5,1.5,chrome,.87,2,8,6);
+  small(378,188,s*103,3,3,1.5,chrome,.74);
+  small(348,187,s*104,7,.8,1.1,chrome,1.4);
+  small(377,188,s*104,1.8,1.8,1.3,coal,1.2);
+  // Inboard belt latch and release tab.
+  small(392,163,s*22,3,7,3,coal,1.25);
+  small(392,156,s*22,3,1,2.7,leather,1.9);
+  for(const rear of [false,true]){
+   const z=(rear?59:62)*s,base=rear?528:388,lean=rear?13:9;
+   // Only the lateral position is mirrored. Both rows recline rearwards.
+   const back=base+lean,top=base+2*lean;
+   pad(base-31,171,z,40,10,38,leather,1.11,-3,20,12);
+   pad(back,134,z,11,39,36,leather,.92,lean,20,14);
+   pad(back-8,134,z,5,36,23,leather,.97,lean,16,10);
+   for(const side of [-1,1]){
+    const edge=z+side*30;
+    pad(base-31,166,edge,39,9,9,leather,1.26,-1,20,14);
+    pad(back-7,134,edge,11,37,9,leather,1.18,lean+2,20,24);
+    // Welt around the bolsters and paired head restraint rods.
+    shell(1,24,(u,v)=>{
+     const h=rounded(cos(PI*v)),r=rounded(sin(PI*v));
+     return trim([back-7-(lean+2)*h+u-.5,134+37*h,edge+side*(9*r+.18)],piping,.64-.29*h)
+    });
+    shell(14,1,(u,v)=>trim([base-31+36*(2*u-1),165+v,edge+side*(9*max(0,1-(1.84*u-.92)**4)**.25+.1)],piping,.67));
+    small(top,96,z+side*12,1.2,6,1.2,chrome,.87)
+   }
+   pad(top,81+(rear?5:0),z,10,13-(rear?3:0),22,leather,1.08,1,24,18);
+   shell(1,18,(u,v)=>{
+    const h=rounded(cos(PI*v)),r=rounded(sin(PI*v));
+    return trim([top-h+u-.5,81+(rear?5:0)+(rear?10:13)*h,z+s*(22*r+.14)],leather,.52)
+   });
+   if(!rear)pad(386,166,s*91,4,7,8,coal,.65,0,8,6);
+   if(!rear)pad(back+8,137,z,5,36,33,coal,1.1,lean,14,10);
+  }
+ }
+ pad(499,171,0,38,12,25,leather,.82);
+ pad(541,135,0,11,38,25,leather,.87,13);
+ small(552,91,0,8,10,17,leather,.92)
+}
+
 function cabin(s){
  const g=s>0?2:4;
  const pick=s>0?2:8;
@@ -200,7 +319,7 @@ function cabin(s){
    const p=axis?face(u,fixed,v*8):face(fixed,u,v*8);
    return [...p.slice(0,3),192+v*28,472,axis?.62:.91]
   },true);
-  // Real recess, jambs, weather seals and seat inserts behind each door opening.
+  // Jambs connect the outer door openings to the solid cabin.
   function recess(u,v){
    const low=face(u,0),high=bandAt(j,u);
    const p=v<.41?mix(high[0],low[0],v/.41):face(u,(v-.41)/.59)[0];
@@ -208,14 +327,6 @@ function cabin(s){
    return [p,y,(v<.41?windowZ(p,y):wide(p,y))*s]
   }
   function bandAt(j,u){const x=mix(seam(j,0),seam(j+1,0),u);return [x,rail(x)]}
-  surface(22,18,11,0,(u,v)=>{
-   const p=recess(u,v);
-   const edge=min(u,1-u,v,1-v);
-   const z=p[2]-s*(4+14*smooth(edge/.12));
-   const tx=j?min(1020,887+(p[0]-439)*.96-7*v):min(813,625+(p[0]-282)*1.25-6*v);
-   const ty=mix(j?775:770,1035,unit((p[1]-49)/160));
-   return [p[0],p[1],z,tx,1024+ty,.85]
-  },true);
   for(const a of [0,1])surface(17,1,0,0,(u,v)=>{
    const p=recess(a,u);p[2]-=s*(1+v*27);return [...p,528+v*7,454,.78]
   },true);
@@ -360,6 +471,6 @@ export function build(){
  surface(6,2,0,0,(u,v)=>shade([mix(67,706,u),216,(2*v-1)*96],.26));
  // Fixed floor, seat bulkheads and inner wheel wells seal the hollow shell.
  for(const x of [268,625])surface(2,2,0,0,(u,v)=>shade([x,mix(110,213,v),mix(-113,113,u)],.62));
- for(const s of [1,-1])surface(16,3,0,0,(u,v)=>shade([mix(333,568,u),mix(84,212,v),s*82],.63));
+ interior();
  mesh.sort((a,b)=>a.group-b.group||Number(a.inner)-Number(b.inner));
 }

@@ -211,7 +211,7 @@ function render(){
  document.title='APEX Drive · '+(access?pages[page][1]:role==='staff'?'Приймальник':'Вхід');
  app.innerHTML=header()+(access?`<main class="wrap dashboard">${data.offset?btn('shift/0',i('clock')+'Демо на '+date(day(),true)+' · Повернути сьогодні','sim'):''}${({garage,history,service,profile})[page]()}</main>`:login())+`<footer class="wrap"><img src="images/mark.webp" alt="APEX Autolab · Engineering at the Limit"><span>${access?'Демонстраційні дані':'APEX Drive · Демоверсія'}</span></footer>`;
  const room=$('.showroom');
- if(room)import('./studio.js?v=12').then(m=>{if(room.isConnected)viewer=m.mount(room,nodeInfo)});
+ if(room)import('./studio.js?v=13').then(m=>{if(room.isConnected)viewer=m.mount(room,nodeInfo)});
 }
 function go(p){page=p;render();window.scrollTo(0,0)}
 function move(event){

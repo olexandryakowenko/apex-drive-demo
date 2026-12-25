@@ -30,9 +30,9 @@ assert.ok(!delivery('2026-12',true,'2026-12'))
 assert.ok(delivery('2027-01',true,'2026-12'))
 console.log('OK: authorization, maintenance, leap year, odometer, pricing, consent and frequency')
 
-import {draw,floorPoints} from './twin.mjs?v=10'
+import {draw,floorPoints,cameraPitch,frameY} from './twin.mjs?v=11'
 import {nextView} from './studio.js'
-import {vehiclePoint,pivot,roofPoint} from './coach.mjs?v=10'
+import {vehiclePoint,pivot,roofPoint} from './coach.mjs?v=11'
 const atlas=new Uint8ClampedArray(1536*3584*4),W=436,H=220
 function sample(angle,zoom=1,x=0,y=0){
  const {parts,pin}=draw(atlas,W,H,angle,zoom,x,y);
@@ -66,7 +66,7 @@ console.log('OK: fixed rotation axis, subdegree input, wraparound, wheel zoom, d
 
 
 // The six joints are independent. All lengths and the hinge pin are invariant.
-import {joints,closed,mesh,picks} from './coach.mjs?v=10'
+import {joints,closed,mesh,picks} from './coach.mjs?v=11'
 const point=(m,[x,y,z])=>[0,1,2].map(i=>x*m[i]+y*m[i+4]+z*m[i+8]+m[12+i])
 const length=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]))
 const hinges=[[251,104,0],[278,112,120],[439,113,121],[278,112,-120],[439,113,-121],[632,96,0]]
@@ -133,8 +133,8 @@ for(const [dim,expected] of [[0,4936],[1,1466],[2,2126]]){
  assert.ok(Math.abs((high-low)/mm-expected)<1)
 }
 for(const w of [296,365,374,780]){
- const h=Math.round(w/1.78)
- for(const [a,ratio] of [[0,3.29],[Math.PI/2,1.37],[-Math.PI/2,1.33]]){
+ const h=Math.round(w/1.61)
+ for(const [a,ratio] of [[0,3.20],[Math.PI/2,1.30],[-Math.PI/2,1.29]]){
   const {pixels,pin,parts}=draw(atlas,w,h,a)
   let left=w,right=0,top=h,bottom=0
   for(let k=0;k<w*h;k++)if(pixels[k*4+3]){
@@ -156,6 +156,37 @@ for(let i=0;i<24;i++){
   assert.ok(v[k]>0&&v[k]<365&&v[k+1]>0&&v[k+1]<205,'Clipped panel at '+i*15+'°')
 }
 console.log('OK: 8 views in both directions, G30 extents, 4 viewport widths, tyre contacts, reflection picking and panel clearance')
+
+// The pitch change follows only the hood and cannot redirect the turntable.
+// Bound actual projected vertices, before clipping or any CSS mask.
+assert.ok(Math.abs(cameraPitch()*180/Math.PI-5)<1e-8)
+assert.ok(Math.abs(cameraPitch(1)*180/Math.PI-14)<1e-8)
+const hood=[1,0,0,0,0,0]
+for(let i=0;i<36;i++){
+ const a=i*Math.PI/18,w=365,h=Math.round(w/1.61)
+ const y=frameY(a,1),pitch=cameraPitch(1)
+ const scene=draw(atlas,w,h,a,1,0,y,all,false,pitch)
+ for(const {projected:v} of mesh)for(let k=0;k<v.length;k+=6)
+  assert.ok(v[k]>0&&v[k]<w&&v[k+1]>.058*h&&v[k+1]<.922*h,'Panel clearance at '+i*10+'°')
+ assert.deepEqual(floorPoints(w,h,a,1,0,y,pitch),[174,591].flatMap(x=>[-110,110].map(z=>scene.pin(x,255,z))))
+ const [u,v]=scene.pin(...pivot)
+ assert.ok(Math.abs(u-w*.5)<1e-6&&Math.abs(v-h*(.5+y))<1e-6)
+}
+for(const a of [.72,Math.PI/2,Math.PI-.72]){
+ const enginePixels=(pitch,y)=>draw(atlas,365,227,a,1,0,y,hood,false,pitch).parts.filter(k=>picks[k]==='engine').length
+ assert.ok(enginePixels(cameraPitch(1),frameY(a,1))>1.7*enginePixels(.039,0))
+}
+for(const a of [0,Math.PI]){
+ const d=draw(atlas,365,227,a,1,0,0,[0,1,1,1,1,0])
+ const side=Math.cos(a)
+ for(const seat of [388,528]){
+  const [base,lower]=d.pin(seat-31,166,side*90)
+  const [head,upper]=d.pin(seat+18,84,side*60)
+  assert.ok((head-base)*side>15&&lower>upper)
+  assert.equal(picks[d.parts[Math.round(lower)*365+Math.round(base)]],'inside')
+ }
+}
+console.log('OK: hood framing and shadows through 36 angles, exposed engine area and cabin taps on both sides')
 
 // The roof outline and the upper edge of the glass are separate curves.
 // Check that the panes meet the roof exactly and that the screen projection

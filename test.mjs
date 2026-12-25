@@ -108,3 +108,43 @@ for(const [a,s,front,back] of [[0,1,'leftFront','leftRear'],[Math.PI,-1,'rightFr
 assert.ok(draw(atlas,W,H,Math.PI/2,1,0,0,all).parts.includes(10))
 assert.ok(draw(atlas,W,H,-Math.PI/2,1,0,0,all).parts.includes(12))
 console.log('OK: 6 independent rigid hinges, 24 views, fixed chassis projection at two zoom levels, picking and exact return')
+
+// Launch URLs must stay inside the project even when hosted in a subdirectory.
+import {readFileSync as readFile} from 'node:fs'
+import {runInNewContext} from 'node:vm'
+const asset=path=>readFile(new URL(path,import.meta.url))
+const html=asset('index.html').toString()
+for(const [name,content] of Object.entries({
+ 'apple-mobile-web-app-capable':'yes','apple-mobile-web-app-title':'APEX Drive',
+ 'apple-mobile-web-app-status-bar-style':'black-translucent','mobile-web-app-capable':'yes'
+}))assert.ok(html.includes('name="'+name+'" content="'+content+'"'),name)
+assert.match(html,/viewport-fit=cover/)
+const touch=html.match(/<link rel="apple-touch-icon" sizes="180x180" href="([^"]+)"/)[1]
+function checkIcon(file,n){
+ const buf=asset(file)
+ assert.equal(buf.subarray(0,8).toString('hex'),'89504e470d0a1a0a')
+ assert.equal(buf.readUInt32BE(16),n)
+ assert.equal(buf.readUInt32BE(20),n)
+ assert.equal(buf[25],2,'Expected RGB, no alpha channel')
+}
+checkIcon(touch,180)
+const select=html.match(/<script>([\s\S]*?)<\/script>/)[1]
+for(const base of ['https://example.org/','https://example.org/apex-drive-demo/']){
+ for(const search of ['','?demo=1','?x=1&demo=1','?demo=0']){
+  const link={href:html.match(/<link rel="manifest" href="([^"]+)"/)[1]}
+  runInNewContext(select,{location:{search},URLSearchParams,document:{getElementById:id=>id==='app-manifest'?link:null}})
+  const url=new URL(link.href,base)
+  const manifest=JSON.parse(asset(link.href))
+  assert.equal(manifest.display,'standalone')
+  assert.equal(manifest.short_name,'APEX Drive')
+  assert.equal(new URL(manifest.scope,url).href,base)
+  assert.equal(new URL(manifest.start_url,url).href,base+(search.includes('demo=1')?'?demo=1':''))
+  for(const size of [192,512]){
+   const icon=manifest.icons.find(x=>x.sizes===size+'x'+size)
+   assert.equal(icon.type,'image/png')
+   assert.ok(new URL(icon.src,url).href.startsWith(base))
+   checkIcon(icon.src,size)
+  }
+ }
+}
+console.log('OK: 2 install modes, root and subdirectory hosting, 3 PNG icons, iPhone metadata')

@@ -21,6 +21,7 @@ for(const name of ['model','icons','examples','coach','twin','studio','drive']){
 code+='})();';
 new vm.Script(code);
 const html=read('index.html')
+ .replace(/<!-- PWA:begin -->[\s\S]*?<!-- PWA:end -->\n/,'')
  .replace(/<link rel="preload"[^>]*>\n/g,'')
  .replace(/<link rel="stylesheet"[^>]*>/,()=>'<style>\n'+read('ui.css')+'</style>')
  .replace(/<script type="module"[^>]*><\/script>/,()=>'<script>'+code+'</script>')

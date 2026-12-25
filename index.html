@@ -7,15 +7,31 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="description" content="APEX Drive. Обертайте демоавто, оглядайте вузли, перевіряйте наряди, історію робіт і план ТО. Усі записи вигадані.">
 <title>APEX Drive · Мій гараж</title>
+<!-- PWA:begin -->
+<meta name="application-name" content="APEX Drive">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="APEX Drive">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest" id="app-manifest">
+<script>
+  if (new URLSearchParams(location.search).get('demo') === '1') {
+    document.getElementById('app-manifest').href = 'demo.webmanifest';
+  }
+</script>
+<!-- PWA:end -->
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/700Bold.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="images/drive.webp" as="image">
-<link rel="stylesheet" href="ui.css?v=12">
+<link rel="stylesheet" href="ui.css?v=13">
 </head>
 <body>
 <div id="app"></div>
 <dialog id="sheet" aria-labelledby="dialog-title"></dialog>
 <div id="announce" role="status" aria-live="polite"></div>
 <noscript>Увімкніть JavaScript для перегляду демо.</noscript>
-<script type="module" src="drive.js?v=12"></script>
+<script type="module" src="drive.js?v=13"></script>
 </body></html>

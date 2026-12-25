@@ -21,6 +21,22 @@ const date=(d,long=false)=>new Intl.DateTimeFormat('uk-UA',{day:'numeric',month:
 const field=(name,val)=>`<div class="pair"><span>${name}</span><strong>${val}</strong></div>`;
 const btn=(act,text,cl='quiet',attrs='')=>`<button type="button" class="${cl}" data-act="${act}" ${attrs}>${text}</button>`;
 const glyph=(icon,cl='')=>`<span class="glyph ${cl}">${i(icon,22)}</span>`;
+function installHint(){
+ const installed=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+ if(installed||location.protocol!=='https:'||!/iPhone/i.test(navigator.userAgent))return '';
+ return btn('install',i('phone',19)+'Як додати на iPhone','link install-hint');
+}
+function installHelp(){
+ popup('На Початковий екран',`
+  <div class="install-name"><img src="favicon.svg" alt="" width="54" height="54"><div><strong>APEX Drive</strong><small>${showcase?'Швидкий запуск демоавто':'Демо з підтвердженням доступу'}</small></div></div>
+  <ol class="install-steps">
+   <li>Відкрийте цю сторінку в <b>Safari</b> і торкніть <b>«Поширити»</b>.</li>
+   <li>Виберіть <b>«На Початковий екран»</b>. Якщо такого пункту немає, торкніть «Редагувати дії».</li>
+   <li>Увімкніть <b>«Відкрити як вебпрограму»</b>, якщо бачите цей перемикач, і торкніть <b>«Додати»</b>.</li>
+  </ol>
+  <p class="foot">Запускайте APEX Drive з іконки, щоб відкрити гараж без панелей Safari.</p>
+  ${btn('close','Зрозуміло','primary full')}`);
+}
 
 const title='BMW 530i',spec='G30 · 2019 · 2.0 бензин';
 const car=`<img class="car" src="images/drive.webp" alt="Сріблястий BMW у студії, ілюстрація" fetchpriority="high">`;
@@ -68,7 +84,7 @@ function login(){
 return `<main class="wrap welcome"><section class="studio">
  <div class="headline"><div class="eyebrow line">APEX AUTOLAB</div><h1>Мій гараж<span>.</span></h1><p>Електронна сервісна книжка вашого авто</p></div>
  <div class="scene">${car}</div>
- </section><section class="gate"><div class="panel entry">${gate()}</div><div class="caption">Вигадані дані · Без надсилання SMS</div></section></main>`}
+ </section><section class="gate"><div class="panel entry">${gate()}</div><div class="caption">Вигадані дані · Без надсилання SMS</div>${installHint()}</section></main>`}
 const reading=()=>data.readings.at(-1)?.km??orders[0].km;
 const plan=()=>schedule(orders,reading(),day());
 const near=t=>t.status==='soon'||t.status==='due';
@@ -119,6 +135,7 @@ function results(query){
 function toggle(id,label,text){return `<label class="setting"><span><strong>${label}</strong><small>${text}</small></span><input class="toggle" type="checkbox" id="${id}" ${data[id]?'checked':''}></label>`}
 function profile(){
  return `<section class="narrow"><div class="eyebrow">Мій профіль</div><h1>${identity().name}</h1>
+ ${installHint()}
  <div class="panel block profile">${heading('Доступ до авто',glyph('shield','ok'))}${field('Телефон',identity().number)}${field('Автомобіль',title)}${field('Підтвердив','Данило С. · приймальник')}${data.sold?'<p class="foot">Доступні технічні записи без особистих документів попереднього власника.</p>':btn('sale','Авто продано · від’єднати','link')}</div>
  <div class="panel block profile">${heading('Сповіщення',btn('inbox','Переглянути','link'))}
  ${toggle('service','Сервісні нагадування','Коли до ТО залишається 2 000 км або 30 днів.')}
@@ -184,7 +201,7 @@ function render(){
  if(sheet.open)sheet.close();sheet.innerHTML='';
  const access=allowed();
  if(access&&!orders.length){
-  app.innerHTML='<main class="wrap"><p>Відкриваємо гараж…</p></main>';
+  app.innerHTML='<main class="wrap opening"><p>Відкриваємо гараж…</p></main>';
   if(!busy){busy=true;import('./examples.mjs').then(m=>{busy=false;if(allowed()){orders=m.examples(data.start);openOrder=m.current(data.start,data.stage===4);if(openOrder.done)orders.unshift(openOrder);render()}}).catch(()=>{busy=false;app.innerHTML='<p>Не вдалося завантажити приклад. Оновіть сторінку.</p>'})}
   return;
  }
@@ -207,6 +224,7 @@ function code(){formCode=String(Math.floor(Math.random()*900000)+100000);tries=0
 function click(act){
  let [k,arg]=act.split('/');
  if(k==='close')return sheet.close();
+ if(k==='install')return installHelp();
  if(k==='staff'||k==='client'){role=k;return go('garage')}
  if(role==='staff'){
   if(k==='approve'&&$('#verified')?.checked&&data.status==='pending'){move('approve');toast('Доступ підтверджено')}

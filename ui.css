@@ -1,9 +1,16 @@
 @font-face{font-family:Manrope;src:url(fonts/400Regular.woff);font-weight:400;font-display:swap}
 @font-face{font-family:Manrope;src:url(fonts/700Bold.woff);font-weight:700;font-display:swap}
 :root{color-scheme:dark;--bg:#0a0b0d;--fg:#f5f5f6;--muted:#a2a6b0;--accent:#ff965e;--line:#ffffff17;--green:#6ed7b2;--pad:clamp(22px,2vw,32px);--soft:#ffffff08;--radius:24px;font-family:Manrope,Arial,sans-serif;background:var(--bg);color:var(--fg);font-size:100%;font-variant-numeric:tabular-nums}
+:root{
+ --safe-top:env(safe-area-inset-top,0px);
+ --safe-bottom:env(safe-area-inset-bottom,0px);
+ --safe-side:max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
+ --nav-bottom:max(12px,var(--safe-bottom));
+}
 *{box-sizing:border-box}
 body{margin:0;min-width:300px;line-height:1.5;background:radial-gradient(ellipse at 65% 0%,#191a1e44,transparent 67%)}
-#app{min-height:100svh;display:flex;flex-direction:column}
+#app{min-height:100svh;min-height:100dvh;display:flex;flex-direction:column}
+.opening{padding-top:calc(24px + var(--safe-top))}
 h1,h2,h3,h4,p{margin:0}h1,h2,h3,b,strong{font-weight:700}h1,h2,h3{letter-spacing:-.038em;line-height:1.18}
 h1{font-size:clamp(2rem,3.2vw,3rem)}h2{font-size:1.38rem}h3{font-size:1.2rem}
 h4{font-size:.93rem;margin:24px 0 6px;color:#ffb587}
@@ -181,10 +188,10 @@ video{width:100%;display:block;border-radius:14px}
  .studio .scene{margin:0 auto -3%;width:100%}
  .gate{max-width:500px}.gate .caption{position:static}.entry{padding:30px}
  .signed .brand span{display:block}
- nav{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));padding:5px 8px;gap:2px;z-index:4;width:min(94%,490px);height:70px;background:#1b1c20ef;backdrop-filter:blur(18px);border-radius:24px;border:1px solid #ffffff21;box-shadow:0 8px 35px #0009}
+ nav{position:fixed;left:50%;transform:translateX(-50%);bottom:var(--nav-bottom);padding:5px 8px;gap:2px;z-index:4;width:min(94%,490px);height:70px;background:#1b1c20ef;backdrop-filter:blur(18px);border-radius:24px;border:1px solid #ffffff21;box-shadow:0 8px 35px #0009}
  nav button{font-size:.78rem;flex:1;border-radius:18px;flex-direction:column;gap:3px}nav button svg{width:23px;height:23px}
  nav button.active{background:#ff915016;color:var(--accent)}nav .active:after{display:none}
- .signed footer{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+ .signed footer{padding-bottom:calc(104px + var(--safe-bottom))}
  .signed header{position:sticky;top:0;z-index:3;background:#101114fa}
 }
 @media(max-width:620px){
@@ -211,7 +218,7 @@ video{width:100%;display:block;border-radius:14px}
  .row .right{align-self:flex-start}.right b{font-size:.92rem}
  .narrow .toolrow{margin:16px 0;gap:12px}.narrow .switch,.search,.toolrow>.primary{width:100%}.narrow .switch button{flex:1;font-size:.88rem;padding:7px}
  .setting{padding:16px 0}.pair{font-size:.93rem;gap:10px}
- dialog{width:100%;max-height:91dvh;margin:auto 0 0;border-radius:24px 24px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+ dialog{width:100%;max-height:min(91dvh,calc(100dvh - var(--safe-top) - 12px));margin:auto 0 0;border-radius:24px 24px 0 0;padding-bottom:var(--safe-bottom)}
  .modal-title{padding:14px 18px}.body{padding:18px 19px 28px}.body .pair{font-size:.93rem}.files button{gap:6px}
  .avatar{display:none}
 }
@@ -333,3 +340,44 @@ video{width:100%;display:block;border-radius:14px}
 .door-toggle[aria-pressed=true],.door-toggle:hover{background:#ff8b441d;border-color:#ff8b4466}
 
 .quick-demo{display:flex;align-items:center;justify-content:center;text-align:center;min-height:46px;text-decoration:none;margin-top:15px}
+
+/* Keep the controls outside the status bar, camera cutout and home indicator. */
+@media screen{
+ header{padding-top:var(--safe-top)}
+ #app{padding-inline:var(--safe-side)}
+ .guest footer{padding-bottom:calc(22px + var(--safe-bottom))}
+ #announce{bottom:calc(94px + var(--nav-bottom));z-index:9}
+ dialog{max-width:calc(100% - 2 * var(--safe-side))}
+ .install-hint{gap:6px;min-height:44px;color:var(--accent)}
+ .gate .install-hint{margin:4px auto 0;display:flex}
+ .install-name{display:flex;align-items:center;gap:14px}
+ .install-name strong,.install-name small{display:block}
+ .install-steps{padding-inline-start:22px;margin-block:22px 0}
+ .install-steps li{padding-left:5px;margin-bottom:14px}
+ .install-steps li::marker{color:var(--accent);font-weight:bold}
+ .install-steps b{color:var(--fg)}
+}
+@media screen and (max-width:860px){
+ html{scroll-padding-top:calc(80px + var(--safe-top));scroll-padding-bottom:calc(84px + var(--nav-bottom))}
+ .search input{font-size:1rem}
+ nav{max-width:calc(100% - 2 * var(--safe-side) - 12px)}
+}
+@media screen and (max-width:360px){
+ .signed .brand span{display:none}
+}
+@media screen and (orientation:landscape) and (max-height:500px){
+ .signed header{position:static}
+ .bar{min-height:58px}
+ .actions .demo{display:none}
+ .brand span,.signed .brand span{display:none}
+ dialog{margin:auto;max-height:calc(100dvh - 2 * max(var(--safe-bottom),var(--safe-top)) - 16px);border-radius:20px;padding-bottom:0}
+ .signed footer{padding-bottom:calc(104px + var(--safe-bottom))}
+}
+@media screen and (orientation:landscape) and (max-height:500px) and (min-width:861px){
+ nav{height:58px;gap:14px}
+ .signed footer{padding-bottom:calc(24px + var(--safe-bottom))}
+}
+@media (display-mode:standalone){
+ .signed header{background:#101114}
+ .install-hint{display:none}
+}
